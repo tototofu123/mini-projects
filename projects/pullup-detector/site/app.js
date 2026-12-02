@@ -75,13 +75,18 @@ async function init() {
 }
 
 async function checkCameraPermission() {
-    if (!navigator.permissions || !navigator.permissions.query) return;
+    const startBtn = document.querySelector('.btn-start');
+    if (!navigator.permissions || !navigator.permissions.query) {
+        if (startBtn) startBtn.onclick = startCamera;
+        return;
+    }
     try {
         const result = await navigator.permissions.query({ name: 'camera' });
         handlePermissionChange(result.state);
         result.onchange = () => handlePermissionChange(result.state);
     } catch (e) {
         console.warn('Permissions API not supported for camera.');
+        if (startBtn) startBtn.onclick = startCamera;
     }
 }
 
@@ -98,6 +103,7 @@ function handlePermissionChange(state) {
         startBtn.style.background = 'var(--danger)';
         startBtn.onclick = showPermissionHelp;
         if (troubleshoot) troubleshoot.style.display = 'block';
+        showPermissionHelp();
     } else if (state === 'prompt') {
         splashText.textContent = 'READY TO DETECT REPS';
         startBtn.textContent = 'ALLOW & START CAMERA';
@@ -114,7 +120,15 @@ function handlePermissionChange(state) {
 }
 
 function showPermissionHelp() {
-    alert("HOW TO RESET CAMERA PERMISSIONS:\n\n1. Look at the browser address bar (where the URL is).\n2. Click the 'Lock' or 'Camera' icon (usually on the left).\n3. Change 'Camera' from 'Block' to 'Allow' (or click 'Reset Permission').\n4. Refresh the page.\n\nAlternatively, click 'RESET SITE DATA' in the header to clear all app cookies.");
+    const help = document.getElementById('permissionHelp');
+    if (help) help.style.display = 'block';
+    const troubleshoot = document.getElementById('permissionTroubleshoot');
+    if (troubleshoot) troubleshoot.style.display = 'block';
+}
+
+function hidePermissionHelp() {
+    const help = document.getElementById('permissionHelp');
+    if (help) help.style.display = 'none';
 }
 
 function setLoad(pct, msg) {
@@ -147,9 +161,14 @@ async function startCamera() {
         requestAnimationFrame(loop);
     } catch (e) {
         console.error('Camera error:', e);
-        splashText.textContent = 'CAMERA ERROR: ' + e.name;
+        splashText.textContent = 'CAMERA BLOCKED. ALLOW CAMERA TO START.';
         splashText.style.color = 'var(--danger)';
         splashText.style.opacity = '1';
+        const startBtn = document.querySelector('.btn-start');
+        startBtn.textContent = 'FIX PERMISSIONS';
+        startBtn.style.background = 'var(--danger)';
+        startBtn.onclick = showPermissionHelp;
+        showPermissionHelp();
     }
 }
 
