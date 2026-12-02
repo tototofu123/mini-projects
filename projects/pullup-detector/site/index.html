@@ -92,8 +92,16 @@
             <div id="splash">
                 <div style="font-size: 48px; margin-bottom: 12px; opacity: 0.5;">🏋️</div>
                 <button class="btn-start">ACTIVATE CAMERA</button>
-                <div id="permissionTroubleshoot" style="display: none; margin-top: 12px;">
+                <div id="permissionTroubleshoot" style="margin-top: 12px;">
                     <button class="btn-secondary" onclick="showPermissionHelp()" style="font-size: 10px; padding: 4px 8px;">HOW TO UNBLOCK CAMERA?</button>
+                </div>
+                <div id="permissionHelp" style="display: none; margin-top: 12px; padding: 12px; border: 1px solid var(--danger); text-align: left; font-size: 12px; line-height: 1.6;">
+                    <strong>CAMERA IS BLOCKED.</strong><br>
+                    1. Click the camera or lock icon in the address bar.<br>
+                    2. Set Camera to Allow.<br>
+                    3. Click TRY CAMERA AGAIN below.<br>
+                    <button class="btn-secondary" onclick="startCamera()" style="margin-top: 8px;">TRY CAMERA AGAIN</button>
+                    <button class="btn-secondary" onclick="hidePermissionHelp()" style="margin-top: 8px;">CLOSE</button>
                 </div>
                 <p style="margin-top: 16px; font-size: 10px; opacity: 0.3; letter-spacing: 2px;">READY TO DETECT REPS</p>
             </div>
