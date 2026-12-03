@@ -69,3 +69,11 @@ Former repositories, retained (not deleted):
 
 Varies per project — see each subdirectory. Where a project has no explicit
 license, treat it as private.
+
+---
+
+Lai Man To, AI engineer, Hong Kong. HKUST Computer Engineering and AI, graduating spring 2027.
+
+- Portfolio: https://tototofu.com
+- Portfolio: https://lai.codes
+- Projects hub: https://tototofu123.github.io/
