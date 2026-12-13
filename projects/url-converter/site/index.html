@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>url-converter</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background:#0d1117; color:#e6edf3; padding:2rem 1rem;
+    font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { width:100%; max-width:36rem; }
+  h1 { font-size:1.75rem; margin:0 0 .25rem; letter-spacing:-.02em; }
+  p.sub { margin:0 0 1.5rem; color:#8b949e; }
+  label { display:block; font-size:.875rem; color:#8b949e; margin-bottom:.35rem; }
+  input[type=url] { width:100%; padding:.65rem .9rem; border-radius:8px; background:#161b22;
+    border:1px solid #30363d; color:#e6edf3; font:inherit; }
+  .row { display:flex; gap:.75rem; align-items:center; margin:1rem 0; flex-wrap:wrap; }
+  .row label { display:inline; margin:0; color:#e6edf3; }
+  button { padding:.65rem 1.2rem; border-radius:8px; border:1px solid #30363d;
+    background:#1f6feb; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { color:#8b949e; min-height:1.6em; }
+  #result a { color:#58a6ff; font-weight:600; }
+  footer { margin-top:2.5rem; font-size:.8125rem; color:#6e7681; }
+  footer a { color:#58a6ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>url-converter</h1>
+  <p class="sub">Paste a direct media file link, get MP3 or MP4. Conversion runs in your browser, files never leave your device. Direct file links only, max 300 MB.</p>
+  <label for="url">Media file URL</label>
+  <input type="url" id="url" placeholder="https://example.com/video.mp4">
+  <div class="row">
+    <label><input type="radio" name="fmt" value="mp3" checked> MP3</label>
+    <label><input type="radio" name="fmt" value="mp4"> MP4</label>
+    <button id="go">Convert</button>
+  </div>
+  <p id="status"></p>
+  <p id="result"></p>
+  <footer><a href="../">mini-projects</a></footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<script>
+const MAX = 300 * 1024 * 1024;
+const PAGE_HOSTS = ["youtube.com","youtu.be","instagram.com","tiktok.com","facebook.com","x.com","twitter.com"];
+function fileName(url, ext) {
+  try {
+    const base = decodeURIComponent(new URL(url).pathname.split("/").pop() || "media").replace(/\.[^.]+$/, "");
+    return (base || "media") + "." + ext;
+  } catch { return "media." + ext; }
+}
+async function fetchMedia(url) {
+  const u = new URL(url);
+  if (PAGE_HOSTS.some(h => u.hostname === h || u.hostname.endsWith("." + h)))
+    throw new Error("Page links are not supported. Paste a direct media file link, ending in .mp4, .webm, .mov, .mp3 or similar.");
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Download failed, HTTP " + res.status + ".");
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > MAX) throw new Error("File is over 300 MB.");
+  return buf;
+}
+async function toMp3(buf) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(buf.slice(0));
+  const ch = Math.min(2, audio.numberOfChannels), rate = audio.sampleRate;
+  const enc = new lamejs.Mp3Encoder(ch, rate, 192);
+  const left = audio.getChannelData(0), right = ch > 1 ? audio.getChannelData(1) : left;
+  const parts = [], block = 1152;
+  const to16 = (f, off, n) => { const a = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, f[off + i])); a[i] = s < 0 ? s * 32768 : s * 32767; } return a; };
+  for (let off = 0; off < left.length; off += block) {
+    const n = Math.min(block, left.length - off);
+    const out = enc.encodeBuffer(to16(left, off, n), to16(right, off, n));
+    if (out.length) parts.push(new Uint8Array(out));
+  }
+  const end = enc.flush();
+  if (end.length) parts.push(new Uint8Array(end));
+  return new Blob(parts, { type: "audio/mpeg" });
+}
+async function toMp4(buf, url) {
+  if (/\.mp4($|\?)/i.test(url)) return new Blob([buf], { type: "video/mp4" });
+  const { FFmpeg } = await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
+  const { fetchFile } = await import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js");
+  const ff = new FFmpeg();
+  await ff.load({
+    coreURL: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js",
+    wasmURL: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm" });
+  const ext = (url.match(/\.(\w+)($|\?)/) || [])[1] || "bin";
+  await ff.writeFile("in." + ext, await fetchFile(new Blob([buf])));
+  await ff.exec(["-i", "in." + ext, "-c", "copy", "out.mp4"]);
+  const data = await ff.readFile("out.mp4");
+  return new Blob([data.buffer], { type: "video/mp4" });
+}
+async function convertUrl(url, fmt) {
+  const buf = await fetchMedia(url);
+  const blob = fmt === "mp3" ? await toMp3(buf) : await toMp4(buf, url);
+  return { blob, name: fileName(url, fmt), size: blob.size, type: blob.type };
+}
+window.convertUrl = convertUrl;
+const status = document.getElementById("status"), result = document.getElementById("result");
+document.getElementById("go").onclick = async () => {
+  const url = document.getElementById("url").value.trim();
+  const fmt = document.querySelector("input[name=fmt]:checked").value;
+  result.textContent = "";
+  if (!url) { status.textContent = "Paste a media file link first."; return; }
+  const btn = document.getElementById("go"); btn.disabled = true;
+  status.textContent = "Downloading and converting...";
+  try {
+    const out = await convertUrl(url, fmt);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(out.blob); a.download = out.name;
+    a.textContent = "Download " + out.name + " (" + (out.size / 1024).toFixed(0) + " KB)";
+    result.appendChild(a); a.click();
+    status.textContent = "Done.";
+  } catch (e) {
+    status.textContent = "Failed: " + e.message + " The source must allow cross-origin downloads (CORS).";
+  } finally { btn.disabled = false; }
+};
+</script>
+</body>
+</html>
